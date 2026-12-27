@@ -25,7 +25,14 @@ export async function entrega(nome, dados, tipo) {
   if (window.claude?.use) {
     baixador ??= await window.claude.use("downloads");
     if (!baixador) throw new Error("Esta visualização não permite salvar arquivos. Abra o link no navegador.");
-    return baixador.save({ filename: nome, data: blob });
+    // A página do Claude só salva certos formatos; WAV e MIDI vão dentro de um ZIP.
+    const ext = nome.split(".").pop();
+    const f = /^(zip|json)$/.test(ext) ? { filename: nome, data: blob } : ext === "caixote" ? { filename: nome.replace(/caixote$/, "json"), data: blob } : { filename: nome.replace(/\.\w+$/, ".zip"), data: K.zip([{ nome, dados }]) };
+    try {
+      return await baixador.save(f);
+    } catch (e) {
+      throw new Error(e?.code === "declined" ? "Você cancelou o salvamento." : e?.code === "rate_limited" ? "Espere alguns segundos e tente de novo." : "Não foi possível salvar aqui. Abra o link no Safari ou no Chrome.");
+    }
   }
   const f = new File([blob], nome, { type: tipo });
   if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
@@ -62,10 +69,13 @@ export function exporta({ so } = {}) {
       bs.forEach((b) => (b.disabled = false));
     };
   const area = () => (trecho.value === "laco" ? { de: E.p.laco.ini, ate: E.p.laco.fim, cauda: 0 } : {});
-  const umWav = async (t) => {
+  const gera = async (t) => {
     const r = await audio.renderiza({ so: t?.id, sr: +sr.value, ...area() });
-    const nome = limpa(E.p.nome) + (t ? "_" + limpa(t.nome) : "") + ".wav";
-    await entrega(nome, K.wav(r.canais, r.sr, +bits.value), "audio/wav");
+    return { nome: limpa(E.p.nome) + (t ? "_" + limpa(t.nome) : "") + ".wav", dados: K.wav(r.canais, r.sr, +bits.value) };
+  };
+  const umWav = async (t) => {
+    const a = await gera(t);
+    await entrega(a.nome, a.dados, "audio/wav");
   };
   const d = folha(
     so ? "Exportar " + so.nome : "Exportar",
@@ -73,13 +83,16 @@ export function exporta({ so } = {}) {
     campo("Trecho", trecho),
     bt("Música em WAV", faz(() => umWav(so)), { className: "forte" }),
     !so &&
-      bt("Uma WAV por trilha", faz(async () => {
+      bt("Uma WAV por trilha (ZIP)", faz(async () => {
         const ts = E.p.trilhas.filter((t) => t.clipes.length);
         if (!ts.length) throw new Error("Não há trilhas com clipes.");
-        for (const t of ts) {
+        const as = [];
+        for (const [i, t] of ts.entries()) {
           estado.textContent = "Gerando " + t.nome + "…";
-          await umWav(t);
+          const a = await gera(t);
+          as.push({ ...a, nome: String(i + 1).padStart(2, "0") + "_" + a.nome });
         }
+        await entrega(limpa(E.p.nome) + "_trilhas.zip", K.zip(as), "application/zip");
       })),
     !so &&
       bt("Notas em MIDI", faz(async () => {

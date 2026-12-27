@@ -142,6 +142,7 @@ export async function abreMic() {
   } catch (e) {
     sessao("playback");
     if (e.name === "NotFoundError") throw new Error("Nenhum microfone encontrado.");
+    if (window.claude) throw new Error("O microfone não foi liberado. Se está no app do Claude, abra este link no Safari ou no Chrome.");
     throw new Error("O microfone não foi liberado. No iPhone, libere em Ajustes, Caixote, Microfone.");
   }
   const f = ctx.createMediaStreamSource(fluxo);

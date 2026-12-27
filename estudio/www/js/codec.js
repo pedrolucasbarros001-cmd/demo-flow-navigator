@@ -37,6 +37,43 @@ export function wav(canais, sr, bits = 24) {
   return new Uint8Array(v.buffer);
 }
 
+// ZIP sem compressão: áudio quase não encolhe, e assim não depende de biblioteca.
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+  return n >>> 0;
+});
+export function zip(arquivos) {
+  const partes = [];
+  const indice = [];
+  let pos = 0;
+  for (const { nome, dados } of arquivos) {
+    const n = new TextEncoder().encode(nome);
+    let c = 0xffffffff;
+    for (let i = 0; i < dados.length; i++) c = CRC[(c ^ dados[i]) & 255] ^ (c >>> 8);
+    const comum = new DataView(new ArrayBuffer(26));
+    [[0, 20], [2, 0x800], [4, 0], [6, 0], [8, 0x21]].forEach(([o, v]) => comum.setUint16(o, v, true));
+    [[10, (c ^ 0xffffffff) >>> 0], [14, dados.length], [18, dados.length]].forEach(([o, v]) => comum.setUint32(o, v, true));
+    comum.setUint16(22, n.length, true);
+    const cb = new Uint8Array(comum.buffer);
+    partes.push(Uint8Array.of(80, 75, 3, 4), cb, n, dados);
+    const fim = new DataView(new ArrayBuffer(14));
+    fim.setUint32(10, pos, true);
+    indice.push(Uint8Array.of(80, 75, 1, 2, 20, 0), cb, new Uint8Array(fim.buffer), n);
+    pos += 30 + n.length + dados.length;
+  }
+  const tam = indice.reduce((s, x) => s + x.length, 0);
+  const f = new DataView(new ArrayBuffer(22));
+  f.setUint32(0, 0x06054b50, true);
+  f.setUint16(8, arquivos.length, true);
+  f.setUint16(10, arquivos.length, true);
+  f.setUint32(12, tam, true);
+  f.setUint32(16, pos, true);
+  const r = new Uint8Array(pos + tam + 22);
+  let o = 0;
+  for (const x of [...partes, ...indice, new Uint8Array(f.buffer)]) r.set(x, o), (o += x.length);
+  return r;
+}
+
 const PPQ = 480;
 const vlq = (n) => {
   const r = [n & 127];
