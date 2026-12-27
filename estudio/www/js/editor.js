@@ -1,10 +1,11 @@
 // Editores: notas (piano roll), passos de bateria, áudio e automação.
-import { E, trilhaSel, clipeSel, mudou, ouve, avisa, defs, normal, valor, mod, novoId, guardaSample } from "./estado.js";
+import { E, trilhaSel, clipeSel, mudou, ouve, avisa, defs, normal, valor, mod, novoId, guardaSample, esquece } from "./estado.js";
 import { h, bt, tela, gestos, onda, FONTE, nomeNota, NOTAS, lista, avisar, deslize, tenta, formata, folha, campo } from "./ui.js";
 import * as audio from "./audio.js";
 import * as K from "./codec.js";
 import { novoClipe, criaTrilha, duraMax } from "./arranjo.js";
 import { importaAudio } from "./arquivos.js";
+import { grafico, editorGrafico, aplica, muda } from "./afina.js";
 
 export const ESCALAS = [["Maior", [0, 2, 4, 5, 7, 9, 11]], ["Menor", [0, 2, 3, 5, 7, 8, 10]], ["Menor harmônica", [0, 2, 3, 5, 7, 8, 11]], ["Pentatônica maior", [0, 2, 4, 7, 9]], ["Pentatônica menor", [0, 3, 5, 7, 10]], ["Blues", [0, 3, 5, 6, 7, 10]], ["Dórica", [0, 2, 3, 5, 7, 9, 10]], ["Mixolídia", [0, 2, 4, 5, 7, 9, 10]]];
 export const naEscala = (n) => ESCALAS[E.p.escala][1].includes((((n - E.p.tom) % 12) + 12) % 12);
@@ -38,7 +39,15 @@ export function refaz() {
     );
   if (t.tipo === "bateria") bateria(t, c);
   else if (c.notas) notas(t, c);
-  else ondaEd(t, c);
+  else if (grafico.on) {
+    const g = editorGrafico(raiz, t, c, { naEscala, refaz, escolheTom: escolheEscala, processa: (c, andou) => {
+      c.corteBase = (c.corte || 0) / (c.fator || 1);
+      c.fatorAnt = c.fator || 1;
+      return processa(c, andou);
+    } });
+    editor = { pinta: g.pinta };
+    limpa = () => (g.fecha(), (editor = null));
+  } else ondaEd(t, c);
 }
 const bAuto = (on) => bt("Automação", () => ((op.auto = !on), refaz()), { "aria-pressed": String(on) });
 const selGrade = (muda) => {
@@ -442,20 +451,24 @@ function bateria(t, c) {
 
 // ───────────── áudio ─────────────
 // Recalcula o áudio do clipe a partir do original: os ajustes nunca se acumulam.
-async function processa(c) {
+async function processa(c, andou) {
   const s = E.samples.get(c.sample);
   if (!s) throw new Error("O áudio original não está neste aparelho.");
   const antes = c.corteBase ?? (c.corte || 0) / (c.fator || 1);
   const seg = (c.dur * 60) / E.p.bpm / (c.fatorAnt || 1);
-  if (!c.semi && (c.fator || 1) === 1 && !c.inv && !c.norm) delete c.render;
+  const velho = c.render;
+  if (!c.semi && (c.fator || 1) === 1 && !c.inv && !c.norm && !muda(c.afina)) delete c.render;
   else {
     let k = s.canais;
+    if (muda(c.afina)) k = await aplica(s, c.afina, andou);
     if (c.inv) k = K.inverte(k);
     if (c.semi) k = K.transpoe(k, c.semi);
     if (c.fator && c.fator !== 1) k = K.estica(k, c.fator);
     if (c.norm) k = K.normaliza(k);
     c.render = await guardaSample(k, s.sr, s.nome);
   }
+  // a versão anterior sai da memória; desfazer a traz de volta do banco
+  if (velho && velho !== c.render) esquece(velho);
   c.corte = antes * (c.fator || 1);
   c.dur = Math.max(0.25, Math.min((seg * (c.fator || 1) * E.p.bpm) / 60, c.volta ? Infinity : duraMax(c)));
   delete c.fatorAnt;
@@ -499,6 +512,7 @@ function ondaEd(t, c) {
   const max = () => Math.min(10, seg() / 2);
   raiz.replaceChildren(
     h("div", { className: "barra" },
+      bt("Afinar a voz", () => ((grafico.on = true), refaz()), { className: "forte" }),
       bt("Inverter", refazSom(() => (c.inv = !c.inv)), { "aria-pressed": String(!!c.inv) }),
       bt("Normalizar", refazSom(() => (c.norm = !c.norm)), { "aria-pressed": String(!!c.norm) }),
       bt("Repetir", () => ((c.volta = !c.volta), !c.volta && (c.dur = Math.min(c.dur, duraMax(c))), mudou(), refaz()), { "aria-pressed": String(!!c.volta) }),
@@ -564,7 +578,7 @@ export function alvos(t) {
   return [
     { id: "vol", nome: "Volume", p: { min: 0, max: 1, un: "%", def: t.vol } },
     { id: "pan", nome: "Pan", p: { min: -1, max: 1, un: "", def: t.pan } },
-    ...[t.inst, ...t.fx].filter((m) => m && defs.has(m.tipo)).flatMap((m) => defs.get(m.tipo).params.filter((p) => !p.opcoes).map((p) => ({ id: `${m.id}:${p.id}`, nome: `${defs.get(m.tipo).nome}: ${p.nome}`, p: { ...p, def: m.p[p.id] ?? p.def } }))),
+    ...[t.inst, ...t.fx].filter((m) => m && defs.has(m.tipo)).flatMap((m) => defs.get(m.tipo).params.filter((p) => !p.opcoes && !p.fixo).map((p) => ({ id: `${m.id}:${p.id}`, nome: `${defs.get(m.tipo).nome}: ${p.nome}`, p: { ...p, def: m.p[p.id] ?? p.def } }))),
   ];
 }
 let alvoSel = "vol";

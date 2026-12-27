@@ -1,6 +1,6 @@
 // Deixa o Caixote funcionar sem internet: rede primeiro, cópia guardada como reserva.
 const LOJA = "caixote-1";
-const ARQ = ["./", "estilo.css", "caixas.js", "motor.js", "fontes/familjen.woff2", "icone.svg", "app.webmanifest", ...["app", "ui", "estado", "audio", "plugins", "codec", "arranjo", "editor", "tocar", "rack", "arquivos"].map((n) => `js/${n}.js`), ...["vinil", "robo", "chuveiro", "sanfona"].map((n) => `catalogo/${n}.js`)];
+const ARQ = ["./", "estilo.css", "caixas.js", "motor.js", "fontes/familjen.woff2", "icone.svg", "app.webmanifest", ...["app", "ui", "estado", "audio", "plugins", "codec", "arranjo", "editor", "tocar", "rack", "arquivos", "afina"].map((n) => `js/${n}.js`), ...["vinil", "robo", "chuveiro", "sanfona"].map((n) => `catalogo/${n}.js`)];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(LOJA).then((c) => c.addAll(ARQ)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== LOJA && k.startsWith("caixote-")).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

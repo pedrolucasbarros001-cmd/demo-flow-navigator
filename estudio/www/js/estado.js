@@ -95,6 +95,7 @@ function volta(de, para) {
   if (!clipeSel()) E.clipe = null;
   avisa("projeto");
   avisa("tela");
+  if ([...samplesDe(E.p)].some((id) => !E.samples.has(id))) carregaSamples(E.p).then(() => avisa("projeto"));
   clearTimeout(timer);
   timer = setTimeout(salva, 700);
 }
@@ -135,6 +136,7 @@ const pede = (loja, modo, f) =>
   });
 export const bd = {
   le: async (l, k) => (banco ? pede(l, "readonly", (s) => s.get(k)) : mem[l].get(k)),
+  chaves: async (l) => (banco ? pede(l, "readonly", (s) => s.getAllKeys()) : [...mem[l].keys()]),
   todos: async (l) => (banco ? pede(l, "readonly", (s) => s.getAll()) : [...mem[l].values()]),
   poe: async (l, k, v) => (banco ? pede(l, "readwrite", (s) => s.put(v, k)) : void mem[l].set(k, v)),
   tira: async (l, k) => (banco ? pede(l, "readwrite", (s) => s.delete(k)) : void mem[l].delete(k)),
@@ -173,6 +175,17 @@ export async function guardaSample(canais, sr, nome) {
     avisa("salvo", false);
   }
   return id;
+}
+export function esquece(id) {
+  if (samplesDe(E.p).has(id) || !persistente || !E.samples.has(id)) return;
+  E.samples.delete(id);
+  avisa("sample-fora", id);
+}
+// Áudios que nenhum projeto usa mais (versões antigas de clipes processados) saem do banco ao abrir.
+export async function faxina() {
+  if (!persistente) return;
+  const usados = new Set([E.p, ...(await bd.todos("projetos"))].flatMap((p) => [...samplesDe(p)]));
+  for (const id of await bd.chaves("samples")) if (!usados.has(id) && !E.samples.has(id)) await bd.tira("samples", id);
 }
 export async function carregaSamples(p) {
   const faltam = [];

@@ -173,7 +173,7 @@ export function saneia(p) {
       autos: (t.autos || []).filter((a) => /^\w+(:\w+)?$/.test(a.alvo)).map((a) => ({ alvo: a.alvo, pts: (a.pts || []).map(([b, v]) => [n(b, 0, 1e4, 0), n(v, 0, 1, 0)]).sort((x, y) => x[0] - y[0]) })),
       clipes: (t.clipes || []).map((c) => {
         const b = { id: id(c.id), ini: n(c.ini, 0, 1e4, 0), dur: n(c.dur, 0.05, 1e4, 4), ...(c.mudo && { mudo: true }) };
-        if (c.sample) return { ...b, sample: s(c.sample), ...(c.render && { render: s(c.render) }), corte: n(c.corte, 0, 1e4, 0), ganho: n(c.ganho, 0, 4, 1), fadeE: n(c.fadeE, 0, 60, 0), fadeS: n(c.fadeS, 0, 60, 0), semi: n(c.semi, -24, 24, 0), fator: n(c.fator, 0.25, 4, 1), inv: !!c.inv, norm: !!c.norm, volta: !!c.volta };
+        if (c.sample) return { ...b, sample: s(c.sample), ...(c.render && { render: s(c.render) }), corte: n(c.corte, 0, 1e4, 0), ganho: n(c.ganho, 0, 4, 1), fadeE: n(c.fadeE, 0, 60, 0), fadeS: n(c.fadeS, 0, 60, 0), semi: n(c.semi, -24, 24, 0), fator: n(c.fator, 0.25, 4, 1), inv: !!c.inv, norm: !!c.norm, volta: !!c.volta, ...(Array.isArray(c.afina?.notas) && { afina: { reto: n(c.afina.reto, 0, 1, 0), notas: c.afina.notas.slice(0, 5000).map((x) => ({ a: n(x.a, 0, 1e4, 0), b: n(x.b, 0, 1e4, 0), de: n(x.de, 0, 127, 60), para: n(x.para, 0, 127, 60), ...(x.reto != null && { reto: n(x.reto, 0, 1, 0) }) })) } }) };
         return { ...b, laco: n(c.laco, 0.25, 1e4, b.dur), notas: (c.notas || []).slice(0, 20000).map((x) => ({ t: n(x.t, 0, 1e4, 0), n: n(x.n, 0, 127, 60) | 0, d: n(x.d, 0.01, 1e4, 0.25), v: n(x.v, 0.01, 1, 0.8) })) };
       }),
     })),

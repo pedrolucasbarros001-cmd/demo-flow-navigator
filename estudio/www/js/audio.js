@@ -217,6 +217,7 @@ globalThis.document?.addEventListener("visibilitychange", () => document.hidden 
 
 export const manda = (m) => no?.manda(m);
 ouve("projeto", () => manda({ t: "projeto", p: E.p }));
+ouve("sample-fora", (id) => manda({ t: "tira-sample", id }));
 ouve("sample", (s) => manda({ t: "sample", id: s.id, s: { sr: s.sr, canais: s.canais } }));
 
 plugins.ligaMotor(async (src, id) => {
@@ -234,6 +235,7 @@ function recebe(m) {
     picos.m = m.m;
     picos.e = m.e;
     picos.tr = m.picos;
+    picos.vis = m.vis;
     avisa("pos");
   } else if (m.t === "erro") avisa("caixa-erro", m);
   else if (m.t === "rec") partes.push(m);
@@ -285,7 +287,7 @@ export async function abreMic() {
   } catch (e) {
     sessao("playback");
     if (e.name === "NotFoundError") throw new Error("Nenhum microfone encontrado.");
-    if (window.claude) throw new Error("O microfone não foi liberado. Se está no app do Claude, abra este link no Safari ou no Chrome.");
+    if (window.claude) throw Object.assign(new Error("Microfone bloqueado nesta página."), { semMic: true });
     throw new Error("O microfone não foi liberado. No iPhone, libere em Ajustes, Caixote, Microfone.");
   }
   const f = ctx.createMediaStreamSource(fluxo);

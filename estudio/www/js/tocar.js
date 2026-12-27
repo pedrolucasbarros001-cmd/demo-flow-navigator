@@ -4,6 +4,7 @@ import { h, bt, avisar, nomeNota, tenta } from "./ui.js";
 import * as audio from "./audio.js";
 import { naEscala, escolheEscala } from "./editor.js";
 import { importaAudio } from "./arquivos.js";
+import { poeAfina } from "./afina.js";
 
 const op = { base: 60, escala: false, largura: 0 };
 let medidor = null;
@@ -115,6 +116,7 @@ function voz(raiz, t) {
       h("div", { className: "dois" }, bt(audio.micAberto() ? "Desligar microfone" : "Ligar microfone", abre), bt("Importar áudio", tenta(() => importaAudio(t)))),
       bt(E.gravando ? "Parar a gravação" : "Gravar em " + t.nome, () => avisa("gravar"), { className: "forte" }),
       mon,
+      bt(t.fx.some((m) => m.tipo === "afina") ? "Abrir o Afina (autotune)" : "Pôr autotune nesta voz", () => (poeAfina(t), avisa("ir", "caixas"))),
       h("p", { className: "fraca" }, "A gravação começa no cabeçote, depois de um compasso de contagem. Com fone, a base não vaza para o microfone."))),
   );
 }

@@ -41,6 +41,11 @@ try:
         if js("return document.body.dataset.pronto") == "1": break
         time.sleep(.2)
     passo("abre", js("return document.body.dataset.pronto") == "1", js("return navigator.userAgent.slice(-40)"))
+    # O aviso já apareceu esticado na tela inteira no iPhone: mede sozinho, repetido e sobre uma janela.
+    r = js("""const u=await import('./js/ui.js'),c=document.getElementById('avisos'),d=(ms)=>new Promise(r=>setTimeout(r,ms)),o=[];
+const m=(q)=>o.push([q,Math.round(c.getBoundingClientRect().height),...[...c.children].map(x=>Math.round(x.getBoundingClientRect().height))]);
+u.avisar('Um aviso');await d(100);m('um');u.avisar('Dois');u.avisar('Três avisos');await d(100);m('tres');const f=u.folha('Janela');u.avisar('Por cima');await d(100);m('janela');f.close();c.replaceChildren();return o""")
+    passo("aviso fica pequeno", isinstance(r, list) and all(max(x[2:]) < 90 and x[1] < 260 for x in r), json.dumps(r))
     toca("#b-toca", 1.5)
     est = "const {E}=await import('./js/estado.js'),a=await import('./js/audio.js');return {toca:E.tocando,pos:E.pos,ctx:a.ctx&&a.ctx.state,modo:a.modo,aviso:document.getElementById('avisos').textContent}"
     e = js(est); passo("Tocar anda", isinstance(e, dict) and e["toca"] and e["pos"] > .5, json.dumps(e, ensure_ascii=False))
@@ -55,6 +60,11 @@ try:
     toca("#b-toca", 1.2); v = som(); passo("plugin instalado soa", v > .01, f"pico {v:.3f}"); toca("#b-toca")
     r = js("const a=await import('./js/audio.js');const t=performance.now();const r=await a.renderiza({ate:8,cauda:.5});let p=0;for(const x of r.canais[0])p=Math.max(p,Math.abs(x));return {p,ms:Math.round(performance.now()-t),n:r.canais[0].length}")
     passo("exportação tem som", isinstance(r, dict) and r["p"] > .01, json.dumps(r, ensure_ascii=False)[:300])
+    r = js("""const {E,mudou,guardaSample,mod}=await import('./js/estado.js');const sr=44100,x=new Float32Array(sr*6);for(let i=0;i<x.length;i++)for(let q=1;q<10;q++)x[i]+=.15*Math.sin(6.28318*q*227*i/sr)/q;
+const id=await guardaSample([x],sr,'v'),t=E.p.trilhas[4];t.clipes=[{id:'v',ini:0,dur:8,sample:id,corte:0,ganho:1,fadeE:0,fadeS:0}];t.fx=[mod('afina')];for(const q of E.p.trilhas)q.solo=q===t;mudou();return 1""")
+    toca("#b-inicio"); toca("#b-toca", 1.2); v = som(1)
+    r = js(f"const a=await import('./js/audio.js'),{{E}}=await import('./js/estado.js');return a.picos.vis[E.p.trilhas[4].fx[0].id]")
+    passo("Afina corrige ao vivo", v > .03 and isinstance(r, list) and abs(r[0] - 57.54) < .1 and abs(r[1] - 58) < .1, f"pico {v:.3f} {r}"); toca("#b-toca")
     if os.environ.get("FOTO"): open(os.environ["FOTO"], "wb").write(base64.b64decode(wd("GET", S + "/screenshot")))
     wd("DELETE", S)
 finally:

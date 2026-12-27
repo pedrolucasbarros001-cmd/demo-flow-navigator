@@ -1,6 +1,7 @@
 // Telas Caixas (instrumento + efeitos da trilha), loja de plugins e Mesa.
 import { E, trilhaSel, mudou, ouve, avisa, defs, mod, bd, normal } from "./estado.js";
 import { h, bt, bic, knob, lista, folha, avisar, tenta, pedeTexto, pergunta, campo, escolheArquivo, $ } from "./ui.js";
+import { painel, poeAfina } from "./afina.js";
 import * as audio from "./audio.js";
 import * as plugins from "./plugins.js";
 import { escolheSample, entrega } from "./arquivos.js";
@@ -40,7 +41,7 @@ export function rack(raiz) {
     if (!d)
       return h("article", { className: "caixa off" }, h("header", {}, h("b", {}, m.tipo.replace("x:", "")), i >= 0 && tira), h("p", { className: "erro" }, "Este plugin não está instalado aqui. A música toca sem ele."));
     const pre = Object.keys(d.presets || {});
-    const s = pre.length > 0 && h("select", { className: "pre", id: "pre-" + m.id, "aria-label": "Preset", onchange: () => ((m.p = { ...d.presets[s.value] }), mudou(), refaz()) }, h("option", { value: "", disabled: true, selected: true }, "Presets"), pre.map((n) => h("option", {}, n)));
+    const s = pre.length > 0 && h("select", { className: "pre", id: "pre-" + m.id, "aria-label": "Preset", onchange: () => ((m.p = { ...(d.tela && m.p), ...d.presets[s.value] }), mudou(), refaz()) }, h("option", { value: "", disabled: true, selected: true }, "Presets"), pre.map((n) => h("option", {}, n)));
     return h("article", { className: "caixa" + (m.on === false ? " off" : "") },
       h("header", {},
         h("b", {}, d.nome), s,
@@ -54,7 +55,7 @@ export function rack(raiz) {
         if (id) (m.dados = { sample: id }), mudou(), refaz();
       }), { className: m.dados?.sample ? "" : "forte" })),
       d.bateria && h("div", { className: "linha", style: "padding:6px 12px" }, bt("Trocar o som de um pad", () => trocaPad(m, d, refaz))),
-      h("div", { className: "botoes" }, d.params.map((p) => {
+      d.tela === "afina" ? painel(m, t, refaz) : h("div", { className: "botoes" }, d.params.map((p) => {
         const v = m.p[p.id] ?? p.def;
         if (p.opcoes) {
           const q = h("select", { id: `${m.id}-${p.id}`, onchange: () => ((m.p[p.id] = +q.value), mudou()) }, p.opcoes.map((o, k) => h("option", { value: k }, o)));
@@ -91,7 +92,7 @@ function trocaInst(t, f) {
   } })));
 }
 function maisEfeito(t, f) {
-  lista("Adicionar efeito", [...defs.values()].filter((d) => d.tipo === "efeito").map((d) => ({ nome: d.nome, desc: autoria(d), f: () => (t.fx.push(mod(d.id)), mudou(), f()) })));
+  lista("Adicionar efeito", [...defs.values()].filter((d) => d.tipo === "efeito").map((d) => ({ nome: d.nome, desc: autoria(d), f: () => (d.id === "afina" ? poeAfina(t) : (t.fx.push(mod(d.id)), mudou()), f()) })));
 }
 function trocaPad(m, d, f) {
   lista("Qual pad?", d.pads.map((n, i) => {

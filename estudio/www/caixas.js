@@ -95,6 +95,150 @@
     },
   };
 
+
+  // ── afinação: medir a altura da voz e refazer o som em outra altura ──
+  // Altura por autocorrelação normalizada, numa cópia com um quarto da taxa.
+  class Altura {
+    constructor(sr, min = 70, max = 1000) {
+      this.fd = sr / 4;
+      this.lagMax = Math.ceil(this.fd / min);
+      this.lagMin = Math.max(3, Math.floor(this.fd / max));
+      this.J = Math.round(this.fd * 0.025);
+      this.M = this.J + this.lagMax + 2;
+      this.h = new Float32Array(this.M);
+      this.x = new Float32Array(this.M);
+      this.c = new Float32Array(this.lagMax + 2);
+      this.w = this.conta = 0;
+      this.f1 = this.f2 = this.f3 = 0;
+      this.k = 1 - Math.exp((-TAU * 2500) / sr);
+      this.passo = Math.round(this.fd * 0.008) * 4;
+      // idade do som medido: a medida vale para o meio da janela, não para agora
+      this.idade = ((this.J + this.lagMax / 2) / 2) * 4;
+      this.t = 0;
+    }
+    // Devolve true quando há medida nova em this.t (período em amostras; 0 = sem nota).
+    poe(v) {
+      this.f1 += (v - this.f1) * this.k;
+      this.f2 += (this.f1 - this.f2) * this.k;
+      this.f3 += (this.f2 - this.f3) * this.k;
+      if (++this.conta % 4 === 0) (this.h[this.w] = this.f3), (this.w = (this.w + 1) % this.M);
+      if (this.conta < this.passo) return false;
+      this.conta = 0;
+      this.t = this.mede() * 4;
+      return true;
+    }
+    mede() {
+      const { x, h, c, M, J, lagMax, lagMin } = this;
+      x.set(h.subarray(this.w));
+      x.set(h.subarray(0, this.w), M - this.w);
+      let e0 = 1e-9;
+      for (let i = 0; i < J; i++) e0 += x[i] * x[i];
+      if (e0 / J < 2e-6) return 0;
+      let e1 = e0;
+      let maior = 0;
+      for (let l = 1; l <= lagMax + 1; l++) {
+        e1 += x[l + J - 1] * x[l + J - 1] - x[l - 1] * x[l - 1];
+        let s = 0;
+        for (let i = 0; i < J; i++) s += x[i] * x[i + l];
+        c[l] = (2 * s) / (e0 + Math.max(e1, 0));
+        if (l > lagMin && c[l] > maior && c[l] >= c[l - 1]) maior = c[l];
+      }
+      if (maior < 0.75) return 0;
+      let l = lagMin + 1;
+      while (l <= lagMax && !(c[l] > maior * 0.92 && c[l] >= c[l - 1] && c[l] >= c[l + 1])) l++;
+      if (l > lagMax) return 0;
+      const fino = (l) => {
+        const q = c[l - 1] - 2 * c[l] + c[l + 1];
+        return l + (q < 0 ? limita((c[l - 1] - c[l + 1]) / (2 * q), -0.5, 0.5) : 0);
+      };
+      let t = fino(l);
+      // um pico alguns ciclos adiante mede o mesmo período com mais precisão
+      for (let n = 2; n <= 6 && Math.round(t * n) < lagMax; n++) {
+        let m = Math.round(t * n);
+        if (c[m + 1] > c[m]) m++;
+        else if (c[m - 1] > c[m]) m--;
+        if (m >= lagMax || c[m] < maior * 0.85 || c[m] < c[m - 1] || c[m] < c[m + 1]) break;
+        t = fino(m) / n;
+      }
+      return t;
+    }
+  }
+
+  // Refaz a voz com grãos de dois ciclos: a distância entre eles dá a nota,
+  // a velocidade de leitura dentro deles dá o tamanho da garganta.
+  const HANN = Float32Array.from({ length: 1026 }, (_, i) => 0.5 - 0.5 * Math.cos((TAU * i) / 1024));
+  class Graos {
+    constructor(sr, min = 70) {
+      this.sr = sr;
+      this.Tmax = sr / min;
+      this.D = Math.ceil(this.Tmax * 1.5) + 4; // atraso fixo, em amostras
+      this.N = 1 << Math.ceil(Math.log2(this.Tmax * 8));
+      this.b = [new Float32Array(this.N), new Float32Array(this.N)];
+      this.n = 0;
+      this.marcas = Array.from({ length: 32 }, () => ({ p: -1e9, T: 1 }));
+      this.im = 0;
+      this.prox = 0;
+      this.centro = sr / 200;
+      this.g = Array.from({ length: 24 }, () => ({ on: false, c: 0, m: 0, T: 1, f: 1 }));
+      this.l = this.r = 0;
+    }
+    // T: ciclo atual; razao: quanto subir; forma: >1 garganta menor
+    passo(l, r, T, razao, forma) {
+      const { b, N, n } = this;
+      const k = N - 1;
+      b[0][n & k] = l;
+      b[1][n & k] = r;
+      if (n >= this.prox) {
+        const m = this.marcas[(this.im = (this.im + 1) & 31)];
+        m.p = this.prox;
+        m.T = Math.min(T, this.Tmax);
+        this.prox += m.T;
+      }
+      let ult = this.marcas[this.im];
+      if (n >= this.centro - ult.T || n >= this.centro - 1) {
+        let dist = 1e9;
+        for (const m of this.marcas) {
+          const d = Math.abs(m.p - (this.centro - this.D));
+          if (d < dist) (dist = d), (ult = m);
+        }
+        const g = this.g.find((x) => !x.on);
+        if (g) (g.on = true), (g.c = Math.max(this.centro, n)), (g.m = ult.p), (g.T = ult.T), (g.f = forma);
+        this.centro = Math.max(this.centro, n) + ult.T / razao;
+      }
+      let sl = 0;
+      let sr = 0;
+      let sw = 0;
+      for (const g of this.g) {
+        if (!g.on) continue;
+        const u = n - g.c;
+        if (u >= g.T) {
+          g.on = false;
+          continue;
+        }
+        if (u <= -g.T) continue;
+        const h = ((u + g.T) / (2 * g.T)) * 1024;
+        const hi = h | 0;
+        const w = HANN[hi] + (HANN[hi + 1] - HANN[hi]) * (h - hi);
+        const pos = Math.min(g.m + u * g.f, n - 2);
+        const i = Math.floor(pos);
+        const f = pos - i;
+        for (let q = 0; q < 2; q++) {
+          const a = b[q];
+          const a0 = a[(i - 1) & k], a1 = a[i & k], a2 = a[(i + 1) & k], a3 = a[(i + 2) & k];
+          const y = (((0.5 * (a3 - a0) + 1.5 * (a1 - a2)) * f + a0 - 2.5 * a1 + 2 * a2 - 0.5 * a3) * f + 0.5 * (a2 - a0)) * f + a1;
+          if (q) sr += y * w;
+          else sl += y * w;
+        }
+        sw += w;
+      }
+      const e = 1 / Math.max(sw, 0.6);
+      this.l = sl * e;
+      this.r = sr * e;
+      this.n++;
+    }
+  }
+  const VOZES = [[70, 1000], [60, 420], [90, 700], [140, 1200]];
+
   const valor = (p, x) =>
     p.opcoes
       ? Math.round(limita(x, 0, 1) * (p.opcoes.length - 1))
@@ -113,7 +257,7 @@
       if (p.opcoes) (p.min = 0), (p.max = p.opcoes.length - 1);
     defs.set(manifesto.id, { ...manifesto, Classe });
   }
-  globalThis.CX = { defs, caixa, util, valor, normal };
+  globalThis.CX = { defs, caixa, util, valor, normal, Altura, Graos };
 
   // atalhos para escrever parâmetros
   const P = (id, nome, min, max, def, un = "", curva) => ({ id, nome, min, max, def, un, curva });
@@ -1209,6 +1353,106 @@
           const s = (L[i] - R[i]) * 0.5 * p.larg;
           L[i] = (m + s) * g;
           R[i] = (m - s) * g;
+        }
+      }
+    },
+  );
+
+  caixa(
+    {
+      id: "afina",
+      nome: "Afina",
+      tipo: "efeito",
+      tela: "afina",
+      desc: "Autotune: puxa a voz para as notas do tom, ao vivo ou na gravação",
+      params: [
+        O("tom", "Tom", ["Dó", "Dó♯", "Ré", "Ré♯", "Mi", "Fá", "Fá♯", "Sol", "Sol♯", "Lá", "Lá♯", "Si"]),
+        O("escala", "Escala", ["Todas as notas", "Maior", "Menor", "Pentatônica maior", "Pentatônica menor", "Escolhidas à mão"]),
+        O("voz", "Tipo de voz", ["Qualquer", "Grave", "Média", "Aguda"]),
+        { ...P("notas", "Notas", 0, 4095, 4095), fixo: true },
+        P("tempo", "Velocidade", 0, 400, 20, "ms"),
+        P("forca", "Força", 0, 1, 1, "%"),
+        P("humano", "Humanizar", 0, 1, 0, "%"),
+        P("folga", "Folga", 0, 1, 0, "%"),
+        P("vib", "Vibrato", 0, 1, 0, "%"),
+        P("vibv", "Ritmo vib.", 3, 8, 5.5, "Hz"),
+        P("viba", "Espera vib.", 0, 1.5, 0.4, "s"),
+        P("garg", "Garganta", -6, 6, 0, "st"),
+        P("sobe", "Transpor", -12, 12, 0, "st"),
+      ],
+      presets: {
+        "Trap duro": { tempo: 0, forca: 1, humano: 0, folga: 0, vib: 0, garg: 0, sobe: 0 },
+        "Pop afinado": { tempo: 30, forca: 1, humano: 0.4, folga: 0, vib: 0, garg: 0, sobe: 0 },
+        "Natural": { tempo: 120, forca: 0.8, humano: 0.7, folga: 0.3, vib: 0, garg: 0, sobe: 0 },
+        "Voz grossa": { tempo: 20, forca: 1, humano: 0, folga: 0, vib: 0, garg: -3, sobe: -5 },
+        "Voz fina": { tempo: 20, forca: 1, humano: 0, folga: 0, vib: 0, garg: 3, sobe: 5 },
+      },
+    },
+    class {
+      constructor(sr) {
+        this.sr = sr;
+        this.tipo = -1;
+        this.visor = [0, 0]; // nota cantada e nota que sai, para a tela
+      }
+      monta(v) {
+        this.tipo = v;
+        this.a = new Altura(this.sr, ...VOZES[v]);
+        this.g = new Graos(this.sr, VOZES[v][0]);
+        this.lat = this.g.D / this.sr;
+        this.T = this.sr / 200;
+        this.voz = false;
+        this.alvo = null;
+        this.falta = this.corr = this.tempoNota = this.fv = this.dv = 0;
+        this.r = 1;
+      }
+      perto(n, mascara) {
+        let q = null;
+        let dist = 99;
+        for (let k = Math.floor(n) - 6; k <= n + 7; k++) {
+          if (!((mascara >> (((k % 12) + 12) % 12)) & 1)) continue;
+          // folga a favor da nota atual, para não tremer entre duas vizinhas
+          const e = Math.abs(k - n) - (k === this.alvo ? 0.15 : 0);
+          if (e < dist) (dist = e), (q = k);
+        }
+        return q;
+      }
+      analisa(p) {
+        const { t, passo } = this.a;
+        if (!t) {
+          if (++this.falta > 3) (this.voz = false), (this.alvo = null), (this.tempoNota = 0), (this.visor = [0, 0]);
+          return;
+        }
+        this.falta = 0;
+        this.T = t;
+        const n = 69 + 12 * Math.log2(this.sr / t / 440);
+        const q = this.perto(n, p.notas);
+        const novo = !this.voz;
+        this.tempoNota = q === this.alvo ? this.tempoNota + passo / this.sr : 0;
+        this.alvo = q;
+        this.voz = true;
+        const d = q == null ? 0 : q - n;
+        // Folga: longe da nota, a voz passa livre (portamentos e enfeites).
+        const f = p.folga > 0 ? limita((0.62 - 0.5 * p.folga - Math.abs(d)) / 0.12, 0, 1) : 1;
+        const ms = p.tempo + p.humano * 260 * limita((this.tempoNota - 0.12) / 0.2, 0, 1);
+        const quer = d * p.forca * f;
+        this.corr += (quer - this.corr) * (ms < 1 || (novo && ms < 40) ? 1 : 1 - Math.exp(-passo / this.sr / (ms / 1000)));
+        this.fv = (this.fv + (p.vibv * passo) / this.sr) % 1;
+        this.dv = p.vib * limita((this.tempoNota - p.viba) / 0.25, 0, 1) * Math.sin(TAU * this.fv);
+        this.visor = [n, n + this.corr + this.dv];
+      }
+      process(L, R, de, ate, p) {
+        if (p.voz !== this.tipo) this.monta(p.voz);
+        const suave = 1 - Math.exp(-1 / (this.sr * 0.003));
+        const forma = Math.pow(2, p.garg / 12);
+        const { a, g } = this;
+        for (let i = de; i < ate; i++) {
+          if (a.poe((L[i] + R[i]) * 0.5)) this.analisa(p);
+          // respiração e consoantes não têm nota: passam sem mudar de altura
+          const quer = this.voz ? Math.pow(2, (this.corr + this.dv + p.sobe) / 12) : 1;
+          this.r += (quer - this.r) * suave;
+          g.passo(L[i], R[i], this.T, this.r, forma);
+          L[i] = g.l;
+          R[i] = g.r;
         }
       }
     },

@@ -1,5 +1,5 @@
 // Ponto de entrada: transporte, abas e ciclo de vida.
-import { E, abre, avisa, ouve, bd, mudou, desfaz, refaz, exemplo, iniciaBanco, carregaSamples, salva, trilhaSel, clipeSel } from "./estado.js";
+import { E, abre, avisa, ouve, bd, mudou, desfaz, refaz, exemplo, iniciaBanco, carregaSamples, faxina, salva, trilhaSel, clipeSel } from "./estado.js";
 import { $, h, ic, avisar, folha, campo, bt, tenta } from "./ui.js";
 import * as audio from "./audio.js";
 import * as plugins from "./plugins.js";
@@ -7,7 +7,7 @@ import * as arranjo from "./arranjo.js";
 import * as editor from "./editor.js";
 import * as tocar from "./tocar.js";
 import { rack, mesa } from "./rack.js";
-import { menu, renomeia, saneia } from "./arquivos.js";
+import { menu, renomeia, saneia, importaAudio } from "./arquivos.js";
 
 const TELAS = { arranjo: ["Arranjo"], editar: ["Editar", editor.monta], tocar: ["Tocar", tocar.monta], caixas: ["Caixas", rack], mesa: ["Mesa", mesa] };
 let sai = null;
@@ -106,6 +106,21 @@ ouve("selecao", () => {
   selAntes = s;
 });
 ouve("aviso", avisar);
+ouve("sem-mic", () => {
+  const d = folha("O microfone está bloqueado aqui",
+    h("p", {}, "Dentro do app do Claude, esta página não pode usar o microfone. Há dois jeitos de gravar:"),
+    h("h3", {}, "Gravar direto no Caixote"),
+    h("p", {}, "Abra este mesmo link no Safari, toque em Gravar e aceite o microfone. A página recarrega uma vez; depois toque em Gravar de novo. Se já está no Safari, confira se você permitiu o microfone. O projeto daqui não vai junto: exporte antes, no menu, se quiser levar."),
+    h("h3", {}, "Usar o gravador do iPhone"),
+    h("p", {}, "Grave no app Gravador, toque em Compartilhar, Salvar em Arquivos, e traga a gravação para cá."),
+    bt("Escolher uma gravação", tenta(async () => {
+      let t = trilhaSel();
+      if (t?.tipo !== "audio") t = E.p.trilhas.find((x) => x.tipo === "audio");
+      if (!t) throw new Error("Crie uma trilha de áudio primeiro, em + Trilha.");
+      d.close();
+      await importaAudio(t);
+    }), { className: "forte" }));
+});
 let tSalvo;
 ouve("salvo", (ok) => {
   $("salvo").textContent = ok ? "Salvo" : "Não salvou";
@@ -155,5 +170,6 @@ addEventListener("contextmenu", (e) => !e.target.closest("input,textarea") && e.
     console.warn(e);
   }
   document.body.dataset.pronto = "1";
+  faxina().catch((e) => console.warn(e));
   if ("serviceWorker" in navigator && !window.claude && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

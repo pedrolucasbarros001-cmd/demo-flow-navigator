@@ -5,6 +5,7 @@ Estúdio de música para celular, com código, nome, visual e sons próprios. Fi
 - `www/motor.js`: motor de áudio (sequenciador, mixer, automação). Roda ao vivo e na exportação.
 - `www/caixas.js`: instrumentos e efeitos de fábrica. Usam a mesma API dos plugins.
 - `www/js/`: interface, gravação, arquivos e instalação de plugins.
+- `www/js/afina.js`: tela do Afina (autotune) e modo gráfico, nota por nota. O som está em `Altura` e `Graos`, em `caixas.js`.
 - `www/catalogo/`: plugins de exemplo, no formato instalável.
 - `ios/`: aplicativo de iPhone em Swift. Carrega tudo do próprio pacote, sem internet.
 

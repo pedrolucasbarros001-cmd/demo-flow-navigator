@@ -226,7 +226,7 @@
       const { v, alvo } = x;
       for (const p of x.def.params) {
         const a = alvo[p.id];
-        if (p.opcoes || Math.abs(a - v[p.id]) < 1e-6) v[p.id] = a;
+        if (p.opcoes || p.fixo || Math.abs(a - v[p.id]) < 1e-6) v[p.id] = a;
         else v[p.id] += (a - v[p.id]) * 0.18;
       }
       try {
@@ -261,9 +261,16 @@
 
     audio(tr, i0, i1) {
       const bps = this.host.bpm / 60;
-      const b1 = this.pos + ((i1 - i0) * bps) / sampleRate;
+      // Efeitos que atrasam o som (Afina) recebem o clipe adiantado, para a voz sair no tempo.
+      let adianta = 0;
+      for (const f of tr.d.fx) {
+        const x = tr.mods.get(f.id);
+        if (x?.on && x.inst.lat && !this.erros.has(x.tipo)) adianta += x.inst.lat;
+      }
+      const pos = this.pos + adianta * bps;
+      const b1 = pos + ((i1 - i0) * bps) / sampleRate;
       for (const c of tr.d.clipes || []) {
-        if (!c.sample || c.mudo || c.ini >= b1 || c.ini + c.dur <= this.pos) continue;
+        if (!c.sample || c.mudo || c.ini >= b1 || c.ini + c.dur <= pos) continue;
         const s = this.samples.get(c.render || c.sample);
         if (!s) continue;
         const A = s.canais[0];
@@ -273,7 +280,7 @@
         const fe = Math.max(c.fadeE || 0, 0.003);
         const fs = Math.max(c.fadeS || 0, 0.003);
         for (let i = i0; i < i1; i++) {
-          const t = (this.pos - c.ini) / bps + (i - i0) / sampleRate;
+          const t = (pos - c.ini) / bps + (i - i0) / sampleRate;
           if (t < 0 || t >= total) continue;
           let x = (t + (c.corte || 0)) * s.sr;
           if (x < 0) continue;
@@ -446,7 +453,9 @@
         picos[id] = tr.pico;
         tr.pico = 0;
       }
-      this.port.postMessage({ t: "pos", b: this.pos, pre: this.pre, tocando: this.tocando, picos, m: this.picoM, e: this.entrada });
+      const vis = {};
+      for (const tr of this.trilhos.values()) for (const [id, x] of tr.mods) if (x.on && x.inst.visor) vis[id] = x.inst.visor;
+      this.port.postMessage({ t: "pos", vis, b: this.pos, pre: this.pre, tocando: this.tocando, picos, m: this.picoM, e: this.entrada });
       this.picoM = this.entrada = 0;
     }
   }

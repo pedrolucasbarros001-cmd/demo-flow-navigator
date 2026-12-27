@@ -1,5 +1,5 @@
 // Peças de interface: criação de elementos, ícones, botão giratório, folhas e gestos.
-import { valor, normal } from "./estado.js";
+import { valor, normal, avisa } from "./estado.js";
 
 export const $ = (id) => document.getElementById(id);
 // Todo texto entra por textContent: nomes vindos de plugins nunca viram HTML.
@@ -65,6 +65,7 @@ export const tenta = (f) => async (...a) => {
     return await f(...a);
   } catch (e) {
     console.error(e);
+    if (e.semMic) return avisa("sem-mic");
     avisar(e.message || String(e));
   }
 };
