@@ -1,0 +1,41 @@
+# Gera o projeto do Xcode com: xcodegen generate
+name: Caixote
+options:
+  bundleIdPrefix: br.caixote
+  deploymentTarget: { iOS: "16.4" }
+targets:
+  Caixote:
+    type: application
+    platform: iOS
+    sources:
+      - path: Fontes
+      - path: ../www
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.caixote.app
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Caixote
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: pt-BR
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: O Caixote usa o microfone para gravar voz e instrumentos nas suas músicas.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: br.caixote.projeto
+            UTTypeDescription: Projeto do Caixote
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification: { public.filename-extension: [caixote] }

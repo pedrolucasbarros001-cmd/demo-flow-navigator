@@ -1,0 +1,47 @@
+# Testa o Caixote e gera o app de iPhone (IPA sem assinatura).
+name: Caixote iOS
+on:
+  workflow_dispatch:
+  push:
+    paths: ["estudio/**", ".github/workflows/caixote-ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: caixote-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults: { run: { working-directory: estudio } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test testes/*.test.mjs
+      - run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Compilar e abrir no simulador
+        run: |
+          set -o pipefail
+          UD=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          xcodebuild -project ios/Caixote.xcodeproj -scheme Caixote -configuration Debug -destination "id=$UD" -derivedDataPath ios/build -quiet build CODE_SIGNING_ALLOWED=NO
+          xcrun simctl boot "$UD" || true
+          xcrun simctl bootstatus "$UD" -b
+          xcrun simctl install "$UD" ios/build/Build/Products/Debug-iphonesimulator/Caixote.app
+          xcrun simctl launch --console-pty "$UD" br.caixote.app --autoteste > ios/build/log.txt 2>&1 &
+          for i in $(seq 90); do grep -q "AUTOTESTE FIM" ios/build/log.txt && break; sleep 2; done
+          xcrun simctl io "$UD" screenshot ios/build/tela.png
+          grep AUTOTESTE ios/build/log.txt || { tail -50 ios/build/log.txt; exit 1; }
+          grep -q '"ok":true' ios/build/log.txt
+      - name: Gerar IPA para iPhone
+        run: |
+          xcodebuild -project ios/Caixote.xcodeproj -scheme Caixote -configuration Release -sdk iphoneos -derivedDataPath ios/build -quiet build CODE_SIGNING_ALLOWED=NO
+          mkdir -p ios/build/ipa/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Caixote.app ios/build/ipa/Payload/
+          cd ios/build/ipa && zip -qry ../Caixote.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Caixote-iOS
+          path: |
+            estudio/ios/build/Caixote.ipa
+            estudio/ios/build/tela.png
+            estudio/ios/build/log.txt
