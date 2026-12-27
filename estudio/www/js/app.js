@@ -130,7 +130,7 @@ addEventListener("keydown", (e) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) salva();
-  else if (audio.ctx && audio.ctx.state !== "running") audio.ctx.resume();
+  else if (audio.ctx && audio.ctx.state !== "running") audio.ctx.resume().catch(() => {});
 });
 addEventListener("pagehide", salva);
 addEventListener("contextmenu", (e) => !e.target.closest("input,textarea") && e.preventDefault());

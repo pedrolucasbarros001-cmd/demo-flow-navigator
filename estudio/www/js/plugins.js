@@ -63,12 +63,13 @@ function embrulha(pl) {
   return `{const __c=globalThis.CX;__c.caixa(${JSON.stringify(pl.manifesto)},((util,${TAPA.join(",")})=>{"use strict";\n${pl.codigo}\n;return Plugin})(__c.util))}`;
 }
 
+export const LIMPA = `for(let o=self;o&&o!==Object.prototype;o=Object.getPrototypeOf(o))for(const k of ['fetch','XMLHttpRequest','WebSocket','WebSocketStream','WebTransport','EventSource','indexedDB','caches','importScripts','Worker','BroadcastChannel','navigator'])try{delete o[k]}catch{}\n`;
+
 let base; // texto de caixas.js, necessário no teste isolado
 // Roda o plugin num Worker descartável, sem rede nem banco, antes de aceitar.
 export async function testa(pl) {
   const src = embrulha(pl);
   base ||= await (await fetch(new URL("../caixas.js", import.meta.url))).text();
-  const limpa = `for(let o=self;o&&o!==Object.prototype;o=Object.getPrototypeOf(o))for(const k of ['fetch','XMLHttpRequest','WebSocket','WebSocketStream','WebTransport','EventSource','indexedDB','caches','importScripts','Worker','BroadcastChannel','navigator'])try{delete o[k]}catch{}\n`;
   const prova = `
 const def=CX.defs.get(${JSON.stringify(pl.manifesto.id)}),sr=48000,r={avisos:[]};
 const testar=(x)=>{const host={sr,bpm:120,beat:0,sample:()=>null},p={};
@@ -87,7 +88,7 @@ if(n.pico<.0005)r.avisos.push('Com os valores iniciais ele não emite som.');
 if(n.pico>4)r.avisos.push('Sai bem alto; baixe o volume antes de usar.');
 if(n.cpu>15)r.avisos.push('É pesado e pode falhar em celulares simples.');
 postMessage({ok:r})`;
-  const url = URL.createObjectURL(new Blob([limpa, base, "\ntry{", src, prova, "}catch(e){postMessage({erro:String(e&&e.message||e)})}"], { type: "text/javascript" }));
+  const url = URL.createObjectURL(new Blob([LIMPA, base, "\ntry{", src, prova, "}catch(e){postMessage({erro:String(e&&e.message||e)})}"], { type: "text/javascript" }));
   const w = new Worker(url);
   try {
     return await new Promise((ok, erro) => {
@@ -104,7 +105,7 @@ postMessage({ok:r})`;
 export const instalados = new Map();
 let carregaNoMotor = async () => {};
 export const ligaMotor = (f) => (carregaNoMotor = f);
-export const fontes = () => [...instalados.values()].map(embrulha);
+export const fontes = () => [...instalados].map(([id, pl]) => [id, embrulha(pl)]);
 
 function registra(pl) {
   // Na página só entra o manifesto; o código do plugin roda apenas no worklet.

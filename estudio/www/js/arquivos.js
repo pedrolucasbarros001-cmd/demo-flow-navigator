@@ -70,7 +70,7 @@ export function exporta({ so } = {}) {
     };
   const area = () => (trecho.value === "laco" ? { de: E.p.laco.ini, ate: E.p.laco.fim, cauda: 0 } : {});
   const gera = async (t) => {
-    const r = await audio.renderiza({ so: t?.id, sr: +sr.value, ...area() });
+    const r = await audio.renderiza({ so: t?.id, sr: +sr.value, andou: (f) => (estado.textContent = `Gerando${t ? " " + t.nome : ""}… ${Math.round(f * 100)}%`), ...area() });
     return { nome: limpa(E.p.nome) + (t ? "_" + limpa(t.nome) : "") + ".wav", dados: K.wav(r.canais, r.sr, +bits.value) };
   };
   const umWav = async (t) => {
@@ -242,6 +242,7 @@ export function menu() {
     { nome: "Abrir arquivo .caixote", f: tenta(abreArquivo) },
     { nome: "Abrir a música de exemplo", f: tenta(() => troca(exemplo())) },
     { grupo: "Som" },
+    { nome: "Testar o som", desc: "Se você não ouve nada, comece por aqui", f: testaSom },
     { nome: "Ajustes de áudio", desc: "Latência, contagem e teclado MIDI", f: ajustesAudio },
   ]);
 }
@@ -297,4 +298,35 @@ function ajustesAudio() {
       }
     }),
   );
+}
+
+export function testaSom() {
+  const linhas = h("div", { className: "lista" });
+  const diz = (ok, txt) => linhas.append(h("div", { className: "item" }, h("span", {}, (ok ? "✓ " : "✕ ") + txt)));
+  const tec = h("textarea", { id: "relatorio", readOnly: true, "aria-label": "Relatório técnico", hidden: true });
+  const b = bt("Tocar o teste", async () => {
+    b.disabled = true;
+    linhas.replaceChildren();
+    let erro = null;
+    try {
+      await audio.bipe();
+    } catch (e) {
+      erro = e.message;
+    }
+    const c = audio.ctx;
+    diz(c?.state === "running", c?.state === "running" ? "O aparelho liberou o som" : "O aparelho não liberou o som");
+    diz(!erro, erro ? "Motor: " + erro : audio.modo === "reserva" ? "Motor ligado (modo reserva)" : "Motor ligado");
+    let pico = 0;
+    if (!erro) {
+      await audio.toca();
+      for (let i = 0; i < 30; i++) (pico = Math.max(pico, audio.picos.m)), await new Promise((r) => setTimeout(r, 60));
+      await audio.para();
+      diz(pico > 0.01, pico > 0.01 ? "A música está saindo do motor" : "O motor não gerou som. A música tem clipes?");
+    }
+    linhas.append(h("p", {}, "Tudo certo aqui e você não ouviu? Aumente o volume com o app aberto, tire o iPhone do silencioso e confira se ele não está ligado a um fone ou caixa Bluetooth."));
+    tec.hidden = false;
+    tec.value = [navigator.userAgent, `contexto ${c?.state} ${c?.sampleRate} Hz, relógio ${c?.currentTime.toFixed(2)}`, `motor ${audio.modo}, pico ${pico.toFixed(3)}, seguro ${isSecureContext}`, ...audio.diario.slice(-25)].join("\n");
+    b.disabled = false;
+  }, { className: "forte" });
+  folha("Testar o som", h("p", {}, "Você deve ouvir um bipe e depois dois segundos da música."), b, linhas, tec);
 }
